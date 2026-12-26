@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>7702Guard — 多链 EIP-7702 委托与安全审计雷达</title>
+  <meta name="description" content="一键检测 Ethereum、Arbitrum、Base、BSC、Polygon、Optimism 六条主流 EVM 链上的 EIP-7702 账户委托、合约风险与余额状态。" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="bg-glow"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-mark">7702</div>
+      <div>
+        <div class="brand-name">7702Guard</div>
+        <div class="brand-sub">Multi-Chain EIP-7702 Delegation &amp; Security Radar</div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="proBadge" class="badge badge-free">FREE TIER</span>
+      <button id="connectWalletBtn" class="btn btn-secondary">连接钱包</button>
+      <button id="openPayModalBtn" class="btn btn-primary">解锁 Pro（链上直付）</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="pill">纯前端直连公开 RPC · 零私钥风险 · 支持 6 条主流 EVM 链</div>
+      <h1>一眼查清地址的 <span class="accent">EIP-7702 委托</span> 与跨链安全状态</h1>
+      <p class="hero-desc">
+        实时解析 <code>0xef0100</code> 委托字节码，识别地址在 Ethereum、Arbitrum、Base、BSC、Polygon、Optimism 上的委托目标合约、交易活跃度与原生资产余额，防范恶意 7702 钓鱼授权。
+      </p>
+
+      <div class="scanner-card">
+        <div class="mode-tabs">
+          <button class="tab active" data-mode="single">单地址检测（免费）</button>
+          <button class="tab" data-mode="batch">批量审计 50 地址 <span class="pro-tag">PRO</span></button>
+        </div>
+
+        <div id="singleMode" class="input-panel">
+          <div class="input-row">
+            <input
+              id="addressInput"
+              type="text"
+              placeholder="输入 0x 开头的 EVM 地址，例如 0x560fe2408d66FC8afdD07a36bE57D2028B888888"
+              value="0x560fe2408d66FC8afdD07a36bE57D2028B888888"
+              spellcheck="false"
+            />
+            <button id="scanBtn" class="btn btn-primary btn-lg">立即扫描 6 链</button>
+          </div>
+          <div class="quick-samples">
+            <span>快速测试：</span>
+            <button class="chip" data-addr="0x560fe2408d66FC8afdD07a36bE57D2028B888888">示例地址 (含 7702 委托)</button>
+            <button class="chip" data-addr="0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045">vitalik.eth</button>
+            <button id="useConnectedBtn" class="chip" style="display:none;">使用已连接钱包</button>
+          </div>
+        </div>
+
+        <div id="batchMode" class="input-panel hidden">
+          <textarea
+            id="batchInput"
+            rows="4"
+            placeholder="每行输入一个 0x 地址（Pro 版支持一次扫描最多 50 个地址并导出 CSV / JSON 审计报告）&#10;0x560fe2408d66FC8afdD07a36bE57D2028B888888&#10;0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"
+            spellcheck="false"
+          ></textarea>
+          <div class="batch-actions">
+            <span class="hint">适合项目方、多签管理员与空投工作室批量排查 7702 委托异常</span>
+            <div class="btn-group">
+              <button id="batchScanBtn" class="btn btn-primary">批量扫描</button>
+              <button id="exportCsvBtn" class="btn btn-secondary" disabled>导出 CSV</button>
+              <button id="exportJsonBtn" class="btn btn-secondary" disabled>导出 JSON</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="summarySection" class="summary-grid hidden">
+      <div class="stat-card">
+        <div class="stat-label">扫描链数</div>
+        <div id="statChains" class="stat-val">6</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">已开启 EIP-7702 委托</div>
+        <div id="stat7702" class="stat-val accent-warn">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">活跃链数 (Nonce &gt; 0)</div>
+        <div id="statActive" class="stat-val">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">风险评级</div>
+        <div id="statRisk" class="stat-val">—</div>
+      </div>
+    </section>
+
+    <section id="resultsSection" class="results-section hidden">
+      <div class="section-head">
+        <h2 id="resultsTitle">扫描结果</h2>
+        <div class="btn-group">
+          <span id="scanMeta" class="muted"></span>
+          <button id="openRevokeGuideBtn" class="btn btn-xs btn-secondary">如何撤销 7702 委托？</button>
+        </div>
+      </div>
+      <div id="resultsGrid" class="results-grid"></div>
+    </section>
+
+    <section class="revoke-section">
+      <div class="revoke-card">
+        <div class="section-head" style="margin-bottom:8px;">
+          <h3>🛡️ EIP-7702 委托风险识别与撤销指南</h3>
+          <span class="badge badge-free">安全必读</span>
+        </div>
+        <p class="muted" style="margin-top:0;">
+          EIP-7702 允许普通 EOA 钱包在单条链上临时委托给智能合约（链上字节码以 <code>0xef0100</code> 开头）。正规钱包（如 MetaMask、OKX、Ambire 等）会用它提供 Gas 代付或批量交易，但<strong>恶意钓鱼站也会诱导你签署 7702 授权，从而接管该链上的资产</strong>。
+        </p>
+        <div class="revoke-steps">
+          <div class="step-item">
+            <div class="step-num">1</div>
+            <div>
+              <strong>核对委托目标合约</strong>
+              <div class="muted">若上方结果标记为「已知钱包实现」且正是你使用的钱包，通常属于正常功能；若标记为「未知合约」，请立即点击合约链接核对源码与标签。</div>
+            </div>
+          </div>
+          <div class="step-item">
+            <div class="step-num">2</div>
+            <div>
+              <strong>在对应链上重置委托至零地址</strong>
+              <div class="muted">EIP-7702 撤销原理是发送一笔将委托目标指向 <code>0x0000000000000000000000000000000000000000</code> 的 Type-4 交易。可在 MetaMask / Rabby 的「Smart Account / EIP-7702」设置中直接关闭，或使用受信任工具（如 <a href="https://revoke.cash" target="_blank" rel="noopener">Revoke.cash</a>）按链逐一清除。</div>
+            </div>
+          </div>
+          <div class="step-item">
+            <div class="step-num">3</div>
+            <div>
+              <strong>切勿向疑似被控地址继续转入 Gas</strong>
+              <div class="muted">如果发现未知恶意 7702 委托，该地址在对应链上转入的 ETH/BNB 可能被自动扫走（Sweeper），请先转移其他未受影响链上的资产。</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pricing-section">
+      <div class="pricing-card">
+        <div>
+          <h3>Pro 专业审计版 · 链上直付永久解锁</h3>
+          <p class="muted">
+            一次支付 <strong>0.002 ETH</strong>（Arbitrum / Base / Ethereum / Optimism）或 <strong>0.008 BNB</strong>（BSC）或 <strong>10 POL</strong>（Polygon），自动校验链上交易回执并永久解锁当前浏览器 Pro 权限：
+          </p>
+          <ul class="feature-list">
+            <li>支持一次批量扫描最多 50 个 EVM 地址（自动并发限流）</li>
+            <li>一键导出完整 CSV / JSON 安全审计报告</li>
+            <li>零平台抽成、零账号注册，100% 链上透明收款</li>
+          </ul>
+        </div>
+        <div class="pricing-cta">
+          <div class="treasury-box">
+            <div class="treasury-label">官方收款地址 (EVM 通用)</div>
+            <div class="treasury-addr" id="treasuryDisplay">0x560fe2408d66FC8afdD07a36bE57D2028B888888</div>
+            <button id="copyTreasuryBtn" class="btn btn-xs btn-secondary">复制地址</button>
+          </div>
+          <button id="unlockFromPricingBtn" class="btn btn-primary btn-lg">连接钱包立即解锁</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="payModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content">
+      <div class="modal-head">
+        <h3>链上直付解锁 7702Guard Pro</h3>
+        <button id="closePayModalBtn" class="icon-btn">&times;</button>
+      </div>
+      <p class="muted">
+        资金将直接转入收款地址 <code>0x560fe2408d66FC8afdD07a36bE57D2028B888888</code>。推荐使用 <strong>Arbitrum One</strong> 或 <strong>Base</strong>（Gas 极低）。
+      </p>
+
+      <div class="pay-options">
+        <button class="pay-opt active" data-chain="0xa4b1" data-amount="0.002" data-symbol="ETH" data-name="Arbitrum One">
+          <strong>Arbitrum One</strong>
+          <span>0.002 ETH (推荐)</span>
+        </button>
+        <button class="pay-opt" data-chain="0x2105" data-amount="0.002" data-symbol="ETH" data-name="Base">
+          <strong>Base</strong>
+          <span>0.002 ETH</span>
+        </button>
+        <button class="pay-opt" data-chain="0x38" data-amount="0.008" data-symbol="BNB" data-name="BSC">
+          <strong>BNB Chain</strong>
+          <span>0.008 BNB</span>
+        </button>
+        <button class="pay-opt" data-chain="0x89" data-amount="10" data-symbol="POL" data-name="Polygon">
+          <strong>Polygon</strong>
+          <span>10 POL</span>
+        </button>
+      </div>
+
+      <div id="payStatus" class="pay-status hidden"></div>
+
+      <div class="modal-actions">
+        <button id="confirmPayBtn" class="btn btn-primary btn-lg">发起链上支付</button>
+      </div>
+
+      <div class="manual-verify">
+        <div class="muted" style="font-size:12px;margin-bottom:6px;">
+          或者直接向 <code>0x560fe2408d66FC8afdD07a36bE57D2028B888888</code> 转账后，粘贴交易哈希自动链上核验解锁：
+        </div>
+        <div class="input-row">
+          <input id="manualTxInput" type="text" placeholder="粘贴 0x 开头的交易哈希 (Tx Hash)" spellcheck="false" />
+          <button id="verifyTxBtn" class="btn btn-secondary">链上核验</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <span>7702Guard · 100% Client-Side Read-Only RPC Scanner</span>
+    <span>Treasury: <code>0x560fe2408d66FC8afdD07a36bE57D2028B888888</code></span>
+  </footer>
+
+  <script src="./app.js"></script>
+</body>
+</html>
